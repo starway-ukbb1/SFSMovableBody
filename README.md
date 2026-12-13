@@ -1,77 +1,65 @@
-# SFSTriangleOrbit · 三角形混沌轨道
+# SFSMovableBody · 可动天体
 
-> Spaceflight Simulator 模组 —— 让星球**沿三角形运行**，顺便把"轨道"从一道圆锥曲线变成可编辑的几何。
+Spaceflight Simulator 1.7 模组：让指定天体能被火箭推动，按真实动量守恒改变其轨道。
 
-SFS 的轨道是标准开普勒轨道（圆锥曲线）。本模组在世界装配期捕获目标星球的 `Orbit` 实例，
-把它的位置与速度每帧改写，于是那颗星球会沿着你指定的**任意几何**走 —— 三角形、停驻、单向前进、跟着鼠标跑、
-甚至把你手画的一条环原样回放。附带三体模式。
+这不是伪造位置的假轨道——引擎推力反作用会累加到天体轨道速度上，再用 `Orbit.TryCreateOrbit` 重建开普勒轨道。地图轨迹、引力环境与后续演化都跟着真实改变。
 
-> 这不是"换个贴图"的玩具：轨道被改写后**引力环境会跟着变**（天体相对位置变了），
-> 所以它同时也是个"制造非现实引力场景"的工具。
+## 功能
 
----
+- 火箭贴地点火时，引擎推力反作用施加到目标天体，改变其轨道速度。
+- 面板可设置目标天体 `codeName`（逗号分隔，留空表示全部可推）、贴地阈值、推力放大系数。
+- 面板实时显示质量、加速度、累计 Δv 与新轨道参数，并可重置回原始轨道。
+- 「扫描当前世界全部星球」按钮列出可推 / 不可推天体及其质量。
+- 除太阳外 39 个天体都有 `orbit` + `parentBody`，均可推动；太阳是坐标系锚点，自动跳过且不会报错。
+- 卫星会随被推动的父天体一起移动（游戏自身的递归 `GetSolarSystemPosition`）。
+- 小行星部件由代码生成，不需要额外的资源包。
 
-## 使用
+## 物理
 
-改 `Main.cs` 顶部的静态字段，重编译即可（**没有热键**，运行时通过 `OnGUI` 面板切换模式）：
-
-```csharp
-// 让哪些星球走三角形。codeName 区分大小写，可填多个。
-public static readonly string[] TargetCodeNames = { "Moon" };
-
-public static double OverrideRadius  = 0;   // 三角形外接圆半径(米)。0 = 用该星球原本的半长轴 sma
-public static double OverridePeriod  = 0;   // 三角形绕行周期(秒)。0 = 用该星球原本的轨道周期
-public static double PrecessionRate  = 0.0; // 整体缓慢进动角速度(rad/s)，>0 时边转边扭，更"混沌"
-public static double RotationOffset  = Math.PI / 2.0;  // 初始朝向（默认让一个顶点朝上）
-public static double PixelToMeter    = 2000.0;         // 鼠标/画环模式下 屏幕像素→米（按游戏内缩放调）
-```
-
-## 六种模式（`OrbitMode`）
-
-| 模式 | 行为 |
-|---|---|
-| `Triangle` | 沿三角形匀速绕行（默认） |
-| `Stop` | 就地停驻（冻结在自然位置，速度清零） |
-| `Forward` | 沿当前速度方向单向前进，不回落 |
-| `MouseFollow` | 跟随鼠标（用 `PixelToMeter` 换算） |
-| `DrawLoop` | 你在屏幕上画一条环，天体按采样点**原样回放** |
-| `ThreeBody` | 三体式相互作用 |
-
-`PrecessionRate > 0` 会让整个三角形缓慢旋转，所以每圈路径都不重合 —— 这就是名字里"混沌"的来源。
-
----
-
-## 原理
-
-- 静态构造里应用 Harmony 补丁，在 `Planet.SetupInteractions`（世界装配期）捕获目标 `Orbit` 实例，
-  存进 `Dictionary<Orbit, TParams>`。
-- 运行期每帧记录该天体的"自然位置/速度"（`lastPos` / `lastVel`），再把位置改写为你选定的几何上的点
-  —— 所以任何模式都可以随时切回、不会累积漂移。
-- 单向前进用 `(起算时刻, 起点, 初速)` 三元组积分；画环回放用 `loopSamples`（角度, 半径，相对父天体）。
-
-**抗版本变化**：全部通过名字/签名反射取类型与成员，不用编译期引用，SFS 1.5 / 1.6 均可。
-
----
-
-## 注意
-
-- 改写轨道是**全局性**的：目标星球上的一切（引力、日食、轨道机动规划）都会跟着变。
-  建议先在自定义存档里试验。
-- 三角形不是闭合的开普勒轨道，**不存在"轨道参数"可以回推** —— 退出本模组后该星球会回到自然轨道。
-- `DrawLoop` 的采样点在屏幕上取，`PixelToMeter` 必须按当前游戏缩放调准，否则画出来的环会被放大/缩小。
-
-## 安装与构建
+游戏里 `Planet.mass = g·r²` 是 GM（m³/s²），不是质量；引擎 `GetThrustForce()` 的单位是 kN。统一到国际单位：
 
 ```
-Mods/SFSTriangleOrbit/SFSTriangleOrbit.dll
+M    = GM / G                  G = 6.67430e-11
+F_N  = F_kN × 1000
+J    = F_N × dt
+Δv   = -J / M = -F_kN × 1000 × dt × G / GM
 ```
 
-```bash
-dotnet build -c Release
+质量跨度约 15 个数量级：近地小行星约 5e12 kg（几分钟可见变化），月球约 1.6e20 kg，地球约 1.5e22 kg，木星约 4.6e24 kg。严格物理下推动大天体极慢，这是正确的质量依赖，不是 bug；面板的「推力放大」可在 `>1` 时作为游戏化夸张。
+
+## 安装
+
+1. 把 `dist/SFSMovableBody.dll` 复制到游戏目录 `Mods/SFSMovableBody/`（只需这一个 DLL）。
+2. 启动游戏，进入飞行场景，打开面板设置目标天体并贴地点火。
+
+依赖：Harmony（游戏自带）。目标游戏：Spaceflight Simulator 1.7。
+
+## 从源码编译
+
+仓库不保存任何本机游戏路径。用参数传入游戏安装目录：
+
+```powershell
+.\build.ps1 -GameDir "你的游戏安装目录"
 ```
 
-最低游戏版本 **1.0**。
+或：
+
+```
+dotnet build SFSMovableBody.csproj -c Release -p:GameDir="你的游戏安装目录"
+```
+
+产物只有一个 `SFSMovableBody.dll`。
+
+## 项目结构
+
+- `Main.cs` — Mod 入口、补丁与面板
+- `AsteroidPartFactory.cs` — 代码生成小行星部件
+- `AsteroidRocketProxy.cs` / `AsteroidShockwave.cs` — 天体外观与激波辅助实现
+- `dist/` — 预编译的单 DLL
+- `CHANGELOG.md` — 更新记录
+
+作者：starway。Mod 版本 1.0.0，最低游戏版本 1.7。
 
 ## 许可
 
-MIT © 2026 ukbb1 —— 见 [LICENSE](LICENSE)。
+见 LICENSE。

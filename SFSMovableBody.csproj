@@ -1,15 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <AssemblyName>SFSTriangleOrbit</AssemblyName>
-    <RootNamespace>SFSTriangleOrbit</RootNamespace>
+    <AssemblyName>SFSMovableBody</AssemblyName>
+    <RootNamespace>SFSMovableBody</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <!-- 指向 SFS 游戏的 Managed 目录（含空格需保留原样） -->
-    <GameDir>D:\xiazai\Spaceflight Simulator\Spaceflight Simulator Game</GameDir>
+    <!-- 构建时传入：-p:GameDir="你的游戏安装目录"，仓库内不保存本机路径 -->
+    <GameDir Condition="'$(GameDir)' == ''">$(SFSMovableBodyGameDir)</GameDir>
   </PropertyGroup>
+  <Target Name="CheckGameDir" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(GameDir)' == ''" Text="请先指定游戏目录：dotnet build -p:GameDir=&quot;你的游戏安装目录&quot;" />
+  </Target>
 
   <ItemGroup>
     <Reference Include="Assembly-CSharp">
@@ -27,7 +30,9 @@
     <Reference Include="UnityEngine.InputLegacyModule">
       <HintPath>$(GameDir)\Spaceflight Simulator_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
     </Reference>
-    <!-- Harmony：实现轨道位置拦截的核心 -->
+    <Reference Include="UnityEngine.Physics2DModule">
+      <HintPath>$(GameDir)\Spaceflight Simulator_Data\Managed\UnityEngine.Physics2DModule.dll</HintPath>
+    </Reference>
     <Reference Include="0Harmony">
       <HintPath>$(GameDir)\Spaceflight Simulator_Data\Managed\0Harmony.dll</HintPath>
     </Reference>
